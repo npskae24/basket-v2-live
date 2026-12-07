@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Basket v2 · Live (Testnet)</title>
+<style>
+:root{--bg:#0d1117;--card:#161b22;--bd:#30363d;--fg:#e6edf3;--mut:#8b949e;--up:#3fb950;--dn:#f85149;--ac:#58a6ff;--wa:#d29922}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI","Noto Sans Thai",sans-serif}
+.wrap{max-width:1200px;margin:0 auto;padding:16px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+h1{font-size:20px;margin:0}.tag{font-size:12px;padding:2px 8px;border:1px solid var(--wa);color:var(--wa);border-radius:99px;margin-left:8px}
+.mut{color:var(--mut)}.up{color:var(--up)}.dn{color:var(--dn)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px}
+.k{font-size:12px;color:var(--mut)}.v{font-size:22px;font-weight:600;margin-top:2px}
+.row{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:12px}@media(max-width:800px){.row{grid-template-columns:1fr}}
+h2{font-size:15px;margin:0 0 10px}table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:500}.scroll{overflow-x:auto}
+.bar{display:flex;align-items:center;gap:8px;font-size:12px;margin:3px 0}.bar span:first-child{width:52px}
+.track{flex:1;height:10px;background:#21262d;border-radius:4px;position:relative}
+.fill{position:absolute;top:0;bottom:0;border-radius:4px}.zero{position:absolute;top:-2px;bottom:-2px;width:1px;background:var(--fg);opacity:.5}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.empty{color:var(--mut);padding:18px 0;text-align:center}
+footer{font-size:12px;color:var(--mut);margin-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>Basket v2 · Live Trade <span class="tag">TESTNET · เงินทดลอง</span></h1>
+  <div class="mut">Top 25 Spot · เสี่ยง 0.3%/ไม้ · ความเสี่ยงรวม ≤3% · ≤10%/เหรียญ</div></div>
+  <div class="mut" id="upd">กำลังโหลด…</div>
+</header>
+
+<div class="grid">
+  <div class="card"><div class="k">มูลค่าพอร์ต (ราคาสด)</div><div class="v" id="eq">–</div><div class="k" id="ret"></div></div>
+  <div class="card"><div class="k">ลดลงจากจุดสูงสุด (DD)</div><div class="v" id="dd">–</div><div class="k">ลดความเสี่ยงที่ 15% · หยุดที่ 25%</div></div>
+  <div class="card"><div class="k">ความเสี่ยงรวมที่เปิดอยู่ (heat)</div><div class="v" id="heat">–</div><div class="k">เพดาน 3%</div></div>
+  <div class="card"><div class="k">ไม้ที่ปิดแล้ว</div><div class="v" id="nt">–</div><div class="k" id="wr"></div></div>
+  <div class="card"><div class="k">สถานะบอท</div><div class="v" id="bot" style="font-size:16px">–</div><div class="k" id="mode"></div></div>
+</div>
+
+<div class="card" style="margin-bottom:12px"><h2>ไม้ที่เปิดอยู่ <span class="mut" style="font-weight:400;font-size:12px">ราคาจาก Binance อัปเดตทุก 15 วินาที</span></h2>
+  <div class="scroll" id="pos"></div></div>
+
+<div class="row">
+  <div class="card"><h2>มูลค่าพอร์ตตามเวลา (USDT)</h2><div id="chart"></div></div>
+  <div class="card"><h2 id="rgt">ห่างจากเส้น SMA600 (100 วัน)</h2><div class="mut" style="font-size:12px;margin-bottom:6px">ต้องอยู่เหนือ 0% ก่อน ระบบถึงจะเข้าไม้ได้</div><div id="reg"></div></div>
+</div>
+
+<div class="row">
+  <div class="card"><h2>ไม้ที่ปิดแล้ว</h2><div class="scroll" id="trades"></div></div>
+  <div class="card"><h2>แจ้งเตือนจากบอท</h2><div id="alerts"></div></div>
+</div>
+
+<footer>Research / Testnet เท่านั้น ไม่ใช่คำแนะนำการลงทุน · Testnet ไม่คิดค่าธรรมเนียม ผลจึงยังไม่หักค่าธรรมเนียมจริง (แผนจริงสมมติ 0.15%/ขา) · ข้อมูลบอทอัปเดตทุก ~15 นาที ราคาสดจาก api.binance.com</footer>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let D=null,P={};
+const fx=(x,d=2)=>x==null||isNaN(x)?'–':Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const px=x=>x==null?'–':x>=100?fx(x,2):x>=1?fx(x,4):Number(x).toPrecision(5);
+const cls=x=>x>0?'up':x<0?'dn':'';
+const sg=(x,d=2)=>(x>0?'+':'')+fx(x,d);
+const coin=s=>s.replace(/USDT$/,'');
+
+async function loadData(){
+  try{const r=await fetch('data.json?t='+Date.now(),{cache:'no-store'});D=await r.json();await loadPrices();render();}
+  catch(e){$('upd').textContent='โหลดข้อมูลไม่ได้: '+e.message}
+}
+async function loadPrices(){
+  if(!D||!D.positions.length)return;
+  const syms=[...new Set(D.positions.map(p=>p.sym))];
+  try{const r=await fetch('https://api.binance.com/api/v3/ticker/price?symbols='+encodeURIComponent(JSON.stringify(syms)));
+    (await r.json()).forEach(x=>P[x.symbol]=+x.price);}catch(e){}
+}
+function render(){
+  const d=D,pos=d.positions;
+  let eq=d.cash;pos.forEach(p=>eq+=p.qty_left*(P[p.sym]??p.entry));
+  const peak=Math.max(d.peak||eq,eq),dd=(1-eq/peak)*100;
+  const heat=pos.filter(p=>!p.took).reduce((a,p)=>a+p.risk,0)/eq*100;
+  $('eq').textContent=fx(eq)+' USDT';
+  const ret=(eq/d.start_equity-1)*100;$('ret').innerHTML=`<span class="${cls(ret)}">${sg(ret)}%</span> จากทุน ${fx(d.start_equity,0)}`;
+  $('dd').textContent=fx(dd)+'%';$('dd').className='v '+(dd>=15?'dn':'');
+  $('heat').textContent=fx(heat)+'%';
+  const T=d.trades,W=T.filter(t=>t.pnl>0),sumR=T.reduce((a,t)=>a+(t.R||0),0);
+  const gw=W.reduce((a,t)=>a+t.pnl,0),gl=-T.filter(t=>t.pnl<=0).reduce((a,t)=>a+t.pnl,0);
+  $('nt').textContent=T.length;
+  $('wr').innerHTML=T.length?`ชนะ ${Math.round(W.length/T.length*100)}% · รวม <span class="${cls(sumR)}">${sg(sumR)}R</span> · PF ${gl?fx(gw/gl):'∞'}`:'ยังไม่มีไม้ที่ปิด';
+  const hb=new Date(d.heartbeat.replace(' ','T')+'+07:00'),age=(Date.now()-hb)/60000;
+  $('bot').innerHTML=age<20?'<span class="dot" style="background:var(--up)"></span>ทำงานปกติ':`<span class="dot" style="background:var(--dn)"></span>ขาดการติดต่อ ${Math.round(age)} นาที`;
+  $('mode').textContent=d.dd_stopped?'หยุดเข้าไม้ (DD 25%) รอผู้ใช้อนุมัติ':d.day_halt?'หยุดเข้าไม้ถึงเที่ยงคืน (ขาดทุนวันนี้ถึง 3%)':'โหมดปกติ · สัญญาณชีพ '+d.heartbeat.slice(11,16)+' น.';
+  $('upd').textContent='ข้อมูลบอท ณ '+d.generated.slice(0,16)+' น. (เวลาไทย)';
+  // positions
+  if(!pos.length)$('pos').innerHTML='<div class="empty">ยังไม่มีไม้เปิด · รอสัญญาณ: ราคาเหนือ SMA600 + ทะลุ high 10 แท่ง + RSI ≥ 70</div>';
+  else $('pos').innerHTML='<table><tr><th>เหรียญ</th><th>เข้า</th><th>ตอนนี้</th><th>%</th><th>R</th><th>สต็อป</th><th>เป้า 3R</th><th>สถานะ</th><th>แท่ง</th><th>เข้าเมื่อ</th></tr>'+
+    pos.map(p=>{const n=P[p.sym]??p.entry,r=(n-p.entry)/((p.entry-p.stop0)||1),pc=(n/p.entry-1)*100;
+      return `<tr><td>${coin(p.sym)}</td><td>${px(p.entry)}</td><td>${px(n)}</td><td class="${cls(pc)}">${sg(pc)}%</td><td class="${cls(r)}">${sg(r)}R</td><td>${px(p.stop)}</td><td>${px(p.target)}</td><td>${p.took?'รันเนอร์ (ขาย 40%)':'เต็มไม้'}</td><td>${p.bars}</td><td>${(p.t_in||'').slice(5,16)}</td></tr>`}).join('')+'</table>';
+  // trades
+  $('trades').innerHTML=T.length?'<table><tr><th>ปิดเมื่อ</th><th>เหรียญ</th><th>R</th><th>USDT</th><th>แท่ง</th><th>เหตุผล</th></tr>'+
+    T.slice(-20).reverse().map(t=>`<tr><td>${t.t_out.slice(5,16)}</td><td>${coin(t.sym)}</td><td class="${cls(t.R)}">${sg(t.R)}</td><td class="${cls(t.pnl)}">${sg(t.pnl)}</td><td>${t.bars??''}</td><td>${t.reason}</td></tr>`).join('')+'</table>':'<div class="empty">ยังไม่มีไม้ที่ปิด</div>';
+  // alerts
+  $('alerts').innerHTML=d.alerts.length?d.alerts.slice().reverse().map(a=>`<div style="padding:6px 0;border-bottom:1px solid var(--bd)"><span class="mut">${a.ts.slice(5,16)}</span> <b>${a.kind}</b><br>${a.msg.replace(/</g,'&lt;')}</div>`).join(''):'<div class="empty">ไม่มีแจ้งเตือน ✓</div>';
+  // regime
+  const R=d.regime.filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]),mx=Math.max(10,...R.map(x=>Math.abs(x[1])));
+  $('rgt').textContent=`ห่างจาก SMA600 · เหนือเส้น ${R.filter(x=>x[1]>0).length}/${R.length}`;
+  $('reg').innerHTML=R.map(([s,v])=>{const w=Math.abs(v)/mx*50,l=v>=0?50:50-w;
+    return `<div class="bar"><span>${coin(s)}</span><div class="track"><div class="zero" style="left:50%"></div><div class="fill" style="left:${l}%;width:${w}%;background:${v>=0?'var(--up)':'var(--dn)'}"></div></div><span class="${cls(v)}" style="width:48px;text-align:right">${sg(v,1)}%</span></div>`}).join('');
+  chart();
+}
+function chart(){
+  let e=D.equity.slice();const now=new Date().toLocaleString('sv',{timeZone:'Asia/Bangkok'}).slice(0,16);
+  if(e.length<2)e=[[D.started.slice(0,16),D.start_equity],[now,D.start_equity]];
+  const W=700,H=220,pd=40,v=e.map(x=>x[1]),lo=Math.min(...v,D.start_equity)*0.998,hi=Math.max(...v,D.start_equity)*1.002;
+  const X=i=>pd+i*(W-pd-10)/(e.length-1),Y=y=>10+(hi-y)/(hi-lo)*(H-40);
+  const path=e.map((x,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(x[1]).toFixed(1)).join('');
+  const b=Y(D.start_equity);
+  $('chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="220" preserveAspectRatio="none" style="display:block">
+   <line x1="${pd}" x2="${W-10}" y1="${b}" y2="${b}" stroke="#8b949e" stroke-dasharray="4 4" stroke-width="1"/>
+   <text x="2" y="${Y(hi)+10}" fill="#8b949e" font-size="11">${fx(hi,0)}</text><text x="2" y="${Y(lo)}" fill="#8b949e" font-size="11">${fx(lo,0)}</text>
+   <path d="${path}" fill="none" stroke="#58a6ff" stroke-width="2" vector-effect="non-scaling-stroke"/>
+   <text x="${pd}" y="${H-6}" fill="#8b949e" font-size="11">${e[0][0]}</text><text x="${W-10}" y="${H-6}" fill="#8b949e" font-size="11" text-anchor="end">${e[e.length-1][0]}</text></svg>`;
+}
+loadData();setInterval(loadData,120000);setInterval(async()=>{await loadPrices();if(D)render()},15000);
+</script>
+</body>
+</html>
