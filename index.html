@@ -78,11 +78,12 @@ footer{font-size:12px;color:var(--mut);margin-top:16px}
 </div>
 <div class="card" style="margin-bottom:12px"><h2>ไม้ที่ปิดแล้ว</h2><div class="scroll" id="btrades"></div></div>
 
-<footer>Research / Testnet เท่านั้น ไม่ใช่คำแนะนำการลงทุน · Testnet ไม่คิดค่าธรรมเนียม ผลจึงยังไม่หักค่าธรรมเนียมจริง (แผนจริงสมมติ 0.15%/ขา) · ข้อมูลบอทอัปเดตทุก ~15 นาที ราคาสดจาก api.binance.com · Bear-Reject: Binance Futures Demo, รวม funding จริง, ราคาสดบนหน้านี้ใช้ราคา Spot แทนราคา Futures</footer>
+<footer>Research / Testnet เท่านั้น ไม่ใช่คำแนะนำการลงทุน · Testnet ไม่คิดค่าธรรมเนียม ผลจึงยังไม่หักค่าธรรมเนียมจริง (แผนจริงสมมติ 0.15%/ขา) · ข้อมูลบอทอัปเดตทุก ~15 นาที ราคาสดจาก api.binance.com · Bear-Reject: Binance Futures Demo, รวม funding จริง, ราคาสดใช้ mark price ของ Futures จาก fapi.binance.com</footer>
 </div>
 <script>
 const $=id=>document.getElementById(id);
-let D=null,P={};
+let D=null,P={},M={};
+const mk=s=>M[s]??P[s];
 const fx=(x,d=2)=>x==null||isNaN(x)?'–':Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const px=x=>x==null?'–':x>=100?fx(x,2):x>=1?fx(x,4):Number(x).toPrecision(5);
 const cls=x=>x>0?'up':x<0?'dn':'';
@@ -99,6 +100,8 @@ async function loadPrices(){
   if(!syms.length)return;
   try{const r=await fetch('https://api.binance.com/api/v3/ticker/price?symbols='+encodeURIComponent(JSON.stringify(syms)));
     (await r.json()).forEach(x=>P[x.symbol]=+x.price);}catch(e){}
+  if(D.bear&&!D.bear.error){for(const s of ['BTCUSDT','ETHUSDT']){
+    try{const r=await fetch('https://fapi.binance.com/fapi/v1/premiumIndex?symbol='+s);M[s]=+(await r.json()).markPrice;}catch(e){}}}
 }
 function render(){
   const d=D,pos=d.positions;
@@ -138,7 +141,7 @@ function render(){
 function renderBear(){
   const b=D.bear;if(!b){return}
   if(b.error){$('bupd').textContent='อ่านข้อมูลไม่ได้: '+b.error;return}
-  const pos=b.positions;let unr=0;pos.forEach(p=>unr+=(p.entry-(P[p.sym]??p.entry))*p.qty_left);
+  const pos=b.positions;let unr=0;pos.forEach(p=>unr+=(p.entry-(mk(p.sym)??p.entry))*p.qty_left);
   const eq=b.start_equity+b.realized+b.funding+unr,peak=Math.max(b.peak||eq,eq),dd=(1-eq/peak)*100,ret=(eq/b.start_equity-1)*100;
   $('beq').textContent=fx(eq)+' USDT';
   $('bret').innerHTML=`<span class="${cls(ret)}">${sg(ret)}%</span> จากทุน ${fx(b.start_equity,0)} · funding ${sg(b.funding)}`;
@@ -154,10 +157,10 @@ function renderBear(){
     $('bbot').innerHTML=age<20?'<span class="dot" style="background:var(--up)"></span>ทำงานปกติ':`<span class="dot" style="background:var(--dn)"></span>ขาดการติดต่อ ${Math.round(age)} นาที`}
   $('bmode').textContent=b.stopped?'หยุดระบบ (DD 15%)':b.paused?'พักเข้าไม้ (DD 10%) รอผู้ใช้อนุมัติ':b.day_halt?'หยุดเข้าไม้ถึง 07:00 น. (ขาดทุนวันนี้ถึง 3%)':'โหมดปกติ · เริ่ม '+(b.started||'').slice(0,16);
   $('bupd').textContent='เริ่ม '+(b.started||'').slice(0,16)+' น.';
-  $('bpos').innerHTML=!pos.length?'<div class="empty">ยังไม่มีไม้เปิด</div>':'<table><tr><th>เหรียญ</th><th>เข้า</th><th>ตอนนี้</th><th>%</th><th>R</th><th>สต็อป</th><th>เป้า 3R</th><th>สถานะ</th><th>USDT</th></tr>'+
-    pos.map(p=>{const n=P[p.sym]??p.entry,r=(p.entry-n)/((p.stop0-p.entry)||1),pc=(p.entry/n-1)*100,u=(p.entry-n)*p.qty_left;
-      return `<tr><td>${coin(p.sym)}</td><td>${px(p.entry)}</td><td>${px(n)}</td><td class="${cls(pc)}">${sg(pc)}%</td><td class="${cls(r)}">${sg(r)}R</td><td>${px(p.stop)}</td><td>${p.took?'–':px(p.target)}</td><td>${p.took?'รันเนอร์ (ปิด 40%)':'เต็มไม้'}</td><td class="${cls(u)}">${sg(u)}</td></tr>`}).join('')+'</table>';
-  $('bnear').innerHTML=['BTCUSDT','ETHUSDT'].map(s=>{const x=b.near[s];if(!x)return'';const n=P[s]??x.c,need=(x.sma120/n-1)*100;
+  $('bpos').innerHTML=!pos.length?'<div class="empty">ยังไม่มีไม้เปิด</div>':'<table><tr><th>เหรียญ</th><th>เข้า</th><th>ตอนนี้</th><th>%</th><th>R</th><th>สต็อป</th><th>เป้า 3R</th><th>สถานะ</th><th>USDT</th><th>เข้าเมื่อ</th></tr>'+
+    pos.map(p=>{const n=mk(p.sym)??p.entry,r=(p.entry-n)/((p.stop0-p.entry)||1),pc=(p.entry/n-1)*100,u=(p.entry-n)*p.qty_left;
+      return `<tr><td>${coin(p.sym)}</td><td>${px(p.entry)}</td><td>${px(n)}</td><td class="${cls(pc)}">${sg(pc)}%</td><td class="${cls(r)}">${sg(r)}R</td><td>${px(p.stop)}</td><td>${p.took?'–':px(p.target)}</td><td>${p.took?'รันเนอร์ (ปิด 40%)':'เต็มไม้'}</td><td class="${cls(u)}">${sg(u)}</td><td>${(p.t_in||'').slice(5,16)}</td></tr>`}).join('')+'</table>';
+  $('bnear').innerHTML=['BTCUSDT','ETHUSDT'].map(s=>{const x=b.near[s];if(!x)return'';const n=mk(s)??x.c,need=(x.sma120/n-1)*100;
     return `<div class="bar"><span>${coin(s)}</span><div style="flex:1">${px(n)} → เส้น ${px(x.sma120)}</div><span class="${need>0?'':'up'}" style="width:110px;text-align:right">${need>0?'ต้องขึ้นอีก '+fx(need,1)+'%':'อยู่เหนือเส้น'}</span></div>`}).join('');
   $('balerts').innerHTML=b.alerts.length?b.alerts.slice().reverse().map(a=>`<div style="padding:6px 0;border-bottom:1px solid var(--bd)"><span class="mut">${a.ts.slice(5,16)}</span> <b>${a.kind}</b><br>${String(a.msg).replace(/</g,'&lt;')}</div>`).join(''):'<div class="empty">ไม่มีแจ้งเตือน ✓</div>';
   $('btrades').innerHTML=T.length?'<table><tr><th>ปิดเมื่อ</th><th>เหรียญ</th><th>R</th><th>USDT</th><th>ชนเป้า</th><th>เหตุผล</th></tr>'+
