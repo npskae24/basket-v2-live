@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Basket v2 · Live (Testnet)</title>
+<title>Basket v2 + Bear-Reject · Live (Testnet)</title>
 <style>
 :root{--bg:#0d1117;--card:#161b22;--bd:#30363d;--fg:#e6edf3;--mut:#8b949e;--up:#3fb950;--dn:#f85149;--ac:#58a6ff;--wa:#d29922}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI","Noto Sans Thai",sans-serif}
@@ -56,7 +56,29 @@ footer{font-size:12px;color:var(--mut);margin-top:16px}
   <div class="card"><h2>แจ้งเตือนจากบอท</h2><div id="alerts"></div></div>
 </div>
 
-<footer>Research / Testnet เท่านั้น ไม่ใช่คำแนะนำการลงทุน · Testnet ไม่คิดค่าธรรมเนียม ผลจึงยังไม่หักค่าธรรมเนียมจริง (แผนจริงสมมติ 0.15%/ขา) · ข้อมูลบอทอัปเดตทุก ~15 นาที ราคาสดจาก api.binance.com</footer>
+<header id="bear" style="margin-top:28px;padding-top:16px;border-top:1px solid var(--bd)">
+  <div><h1>Bear-Reject Short · Live Trade <span class="tag">FUTURES DEMO · เงินทดลอง</span></h1>
+  <div class="mut">BTC + ETH ขา Short · เสี่ยง 1%/ไม้ · มูลค่า Short ≤ เงินพอร์ต (ไม่ใช้เลเวอเรจจริง) · พอร์ตแยกจาก Basket v2</div></div>
+  <div class="mut" id="bupd"></div>
+</header>
+<div class="grid">
+  <div class="card"><div class="k">มูลค่าพอร์ต (ราคาสด)</div><div class="v" id="beq">–</div><div class="k" id="bret"></div></div>
+  <div class="card"><div class="k">ลดลงจากจุดสูงสุด (DD)</div><div class="v" id="bdd">–</div><div class="k">พักที่ 10% · หยุดที่ 15%</div></div>
+  <div class="card"><div class="k">ตลาดขาลง (Gate วันนี้)</div><div class="v" id="bgate" style="font-size:16px">–</div><div class="k" id="bgd"></div></div>
+  <div class="card"><div class="k">ไม้ที่ปิดแล้ว</div><div class="v" id="bnt">–</div><div class="k" id="bwr"></div></div>
+  <div class="card"><div class="k">สถานะบอท</div><div class="v" id="bbot" style="font-size:16px">–</div><div class="k" id="bmode"></div></div>
+</div>
+<div class="row">
+  <div class="card"><h2>ไม้ Short ที่เปิดอยู่</h2><div class="scroll" id="bpos"></div></div>
+  <div class="card"><h2>ใกล้จุดเข้าแค่ไหน</h2><div class="mut" style="font-size:12px;margin-bottom:6px">จุดเข้า: ราคาเด้งขึ้นแตะเส้น 20 วัน (SMA120 แท่ง 4 ชม.) แล้วปิดแท่งแดงต่ำกว่าเส้น</div><div id="bnear"></div></div>
+</div>
+<div class="row">
+  <div class="card"><h2>มูลค่าพอร์ตตามเวลา (USDT)</h2><div id="bchart"></div></div>
+  <div class="card"><h2>แจ้งเตือนจากบอท</h2><div id="balerts"></div></div>
+</div>
+<div class="card" style="margin-bottom:12px"><h2>ไม้ที่ปิดแล้ว</h2><div class="scroll" id="btrades"></div></div>
+
+<footer>Research / Testnet เท่านั้น ไม่ใช่คำแนะนำการลงทุน · Testnet ไม่คิดค่าธรรมเนียม ผลจึงยังไม่หักค่าธรรมเนียมจริง (แผนจริงสมมติ 0.15%/ขา) · ข้อมูลบอทอัปเดตทุก ~15 นาที ราคาสดจาก api.binance.com · Bear-Reject: Binance Futures Demo, รวม funding จริง, ราคาสดบนหน้านี้ใช้ราคา Spot แทนราคา Futures</footer>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -72,8 +94,9 @@ async function loadData(){
   catch(e){$('upd').textContent='โหลดข้อมูลไม่ได้: '+e.message}
 }
 async function loadPrices(){
-  if(!D||!D.positions.length)return;
-  const syms=[...new Set(D.positions.map(p=>p.sym))];
+  if(!D)return;
+  const syms=[...new Set(D.positions.map(p=>p.sym).concat(D.bear&&!D.bear.error?['BTCUSDT','ETHUSDT']:[]))];
+  if(!syms.length)return;
   try{const r=await fetch('https://api.binance.com/api/v3/ticker/price?symbols='+encodeURIComponent(JSON.stringify(syms)));
     (await r.json()).forEach(x=>P[x.symbol]=+x.price);}catch(e){}
 }
@@ -109,16 +132,46 @@ function render(){
   $('rgt').textContent=`ห่างจาก SMA600 · เหนือเส้น ${R.filter(x=>x[1]>0).length}/${R.length}`;
   $('reg').innerHTML=R.map(([s,v])=>{const w=Math.abs(v)/mx*50,l=v>=0?50:50-w;
     return `<div class="bar"><span>${coin(s)}</span><div class="track"><div class="zero" style="left:50%"></div><div class="fill" style="left:${l}%;width:${w}%;background:${v>=0?'var(--up)':'var(--dn)'}"></div></div><span class="${cls(v)}" style="width:48px;text-align:right">${sg(v,1)}%</span></div>`}).join('');
-  chart();
+  chart('chart',D.equity,D.start_equity,D.started);
+  renderBear();
 }
-function chart(){
-  let e=D.equity.slice();const now=new Date().toLocaleString('sv',{timeZone:'Asia/Bangkok'}).slice(0,16);
-  if(e.length<2)e=[[D.started.slice(0,16),D.start_equity],[now,D.start_equity]];
-  const W=700,H=220,pd=40,v=e.map(x=>x[1]),lo=Math.min(...v,D.start_equity)*0.998,hi=Math.max(...v,D.start_equity)*1.002;
+function renderBear(){
+  const b=D.bear;if(!b){return}
+  if(b.error){$('bupd').textContent='อ่านข้อมูลไม่ได้: '+b.error;return}
+  const pos=b.positions;let unr=0;pos.forEach(p=>unr+=(p.entry-(P[p.sym]??p.entry))*p.qty_left);
+  const eq=b.start_equity+b.realized+b.funding+unr,peak=Math.max(b.peak||eq,eq),dd=(1-eq/peak)*100,ret=(eq/b.start_equity-1)*100;
+  $('beq').textContent=fx(eq)+' USDT';
+  $('bret').innerHTML=`<span class="${cls(ret)}">${sg(ret)}%</span> จากทุน ${fx(b.start_equity,0)} · funding ${sg(b.funding)}`;
+  $('bdd').textContent=fx(dd)+'%';$('bdd').className='v '+(dd>=10?'dn':'');
+  const g=b.gate;
+  if(g){$('bgate').innerHTML=g.on?'<span class="dot" style="background:var(--dn)"></span>เปิด · เข้า Short ได้':'<span class="dot" style="background:var(--mut)"></span>ปิด · ไม่เข้าไม้';
+    $('bgd').innerHTML=`${g.day} · BTC ${g.btc<g.sma50?'✓':'✗'} ใต้ SMA50 · breadth ${fx(g.breadth*100,0)}% ${g.breadth<0.3?'✓':'✗'} · funding 3 วัน ${g.fund3d>=0?'✓':'✗'}`}
+  const T=b.trades,W=T.filter(t=>t.pnl>0),sumR=T.reduce((a,t)=>a+(t.R||0),0);
+  const gw=W.reduce((a,t)=>a+t.pnl,0),gl=-T.filter(t=>t.pnl<=0).reduce((a,t)=>a+t.pnl,0);
+  $('bnt').textContent=T.length;
+  $('bwr').innerHTML=T.length?`ชนะ ${Math.round(W.length/T.length*100)}% · รวม <span class="${cls(sumR)}">${sg(sumR)}R</span> · PF ${gl?fx(gw/gl):'∞'}`:'ยังไม่มีไม้ที่ปิด';
+  if(b.heartbeat){const age=(Date.now()-new Date(b.heartbeat.replace(' ','T')+'+07:00'))/60000;
+    $('bbot').innerHTML=age<20?'<span class="dot" style="background:var(--up)"></span>ทำงานปกติ':`<span class="dot" style="background:var(--dn)"></span>ขาดการติดต่อ ${Math.round(age)} นาที`}
+  $('bmode').textContent=b.stopped?'หยุดระบบ (DD 15%)':b.paused?'พักเข้าไม้ (DD 10%) รอผู้ใช้อนุมัติ':b.day_halt?'หยุดเข้าไม้ถึง 07:00 น. (ขาดทุนวันนี้ถึง 3%)':'โหมดปกติ · เริ่ม '+(b.started||'').slice(0,16);
+  $('bupd').textContent='เริ่ม '+(b.started||'').slice(0,16)+' น.';
+  $('bpos').innerHTML=!pos.length?'<div class="empty">ยังไม่มีไม้เปิด</div>':'<table><tr><th>เหรียญ</th><th>เข้า</th><th>ตอนนี้</th><th>%</th><th>R</th><th>สต็อป</th><th>เป้า 3R</th><th>สถานะ</th><th>USDT</th></tr>'+
+    pos.map(p=>{const n=P[p.sym]??p.entry,r=(p.entry-n)/((p.stop0-p.entry)||1),pc=(p.entry/n-1)*100,u=(p.entry-n)*p.qty_left;
+      return `<tr><td>${coin(p.sym)}</td><td>${px(p.entry)}</td><td>${px(n)}</td><td class="${cls(pc)}">${sg(pc)}%</td><td class="${cls(r)}">${sg(r)}R</td><td>${px(p.stop)}</td><td>${p.took?'–':px(p.target)}</td><td>${p.took?'รันเนอร์ (ปิด 40%)':'เต็มไม้'}</td><td class="${cls(u)}">${sg(u)}</td></tr>`}).join('')+'</table>';
+  $('bnear').innerHTML=['BTCUSDT','ETHUSDT'].map(s=>{const x=b.near[s];if(!x)return'';const n=P[s]??x.c,need=(x.sma120/n-1)*100;
+    return `<div class="bar"><span>${coin(s)}</span><div style="flex:1">${px(n)} → เส้น ${px(x.sma120)}</div><span class="${need>0?'':'up'}" style="width:110px;text-align:right">${need>0?'ต้องขึ้นอีก '+fx(need,1)+'%':'อยู่เหนือเส้น'}</span></div>`}).join('');
+  $('balerts').innerHTML=b.alerts.length?b.alerts.slice().reverse().map(a=>`<div style="padding:6px 0;border-bottom:1px solid var(--bd)"><span class="mut">${a.ts.slice(5,16)}</span> <b>${a.kind}</b><br>${String(a.msg).replace(/</g,'&lt;')}</div>`).join(''):'<div class="empty">ไม่มีแจ้งเตือน ✓</div>';
+  $('btrades').innerHTML=T.length?'<table><tr><th>ปิดเมื่อ</th><th>เหรียญ</th><th>R</th><th>USDT</th><th>ชนเป้า</th><th>เหตุผล</th></tr>'+
+    T.slice(-20).reverse().map(t=>`<tr><td>${(t.t_out||'').slice(5,16)}</td><td>${coin(t.sym)}</td><td class="${cls(t.R)}">${sg(t.R)}</td><td class="${cls(t.pnl)}">${sg(t.pnl)}</td><td>${t.target?'✓':''}</td><td>${t.reason}</td></tr>`).join('')+'</table>':'<div class="empty">ยังไม่มีไม้ที่ปิด</div>';
+  chart('bchart',b.equity,b.start_equity,b.started||D.generated);
+}
+function chart(id,eqs,start,started){
+  let e=eqs.slice();const now=new Date().toLocaleString('sv',{timeZone:'Asia/Bangkok'}).slice(0,16);
+  if(e.length<2)e=[[(started||now).slice(0,16),e.length?e[0][1]:start],[now,e.length?e[e.length-1][1]:start]];
+  const W=700,H=220,pd=40,v=e.map(x=>x[1]),lo=Math.min(...v,start)*0.998,hi=Math.max(...v,start)*1.002;
   const X=i=>pd+i*(W-pd-10)/(e.length-1),Y=y=>10+(hi-y)/(hi-lo)*(H-40);
   const path=e.map((x,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(x[1]).toFixed(1)).join('');
-  const b=Y(D.start_equity);
-  $('chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="220" preserveAspectRatio="none" style="display:block">
+  const b=Y(start);
+  $(id).innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="220" preserveAspectRatio="none" style="display:block">
    <line x1="${pd}" x2="${W-10}" y1="${b}" y2="${b}" stroke="#8b949e" stroke-dasharray="4 4" stroke-width="1"/>
    <text x="2" y="${Y(hi)+10}" fill="#8b949e" font-size="11">${fx(hi,0)}</text><text x="2" y="${Y(lo)}" fill="#8b949e" font-size="11">${fx(lo,0)}</text>
    <path d="${path}" fill="none" stroke="#58a6ff" stroke-width="2" vector-effect="non-scaling-stroke"/>
